@@ -19,6 +19,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -145,7 +146,7 @@ class ProxyTest {
         }
         task.kill();
 
-        assertThat(result.get(), instanceOf(KilledException.class));
+        assertThat(result.get(30, TimeUnit.SECONDS), instanceOf(KilledException.class));
         proxyServer.verify(deleteRequestedFor(urlEqualTo(PATH + "/" + JOB_ID))
             .withHeader("Proxy-Authorization", equalTo(AUTH)));
     }

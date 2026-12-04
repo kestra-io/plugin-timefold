@@ -219,11 +219,7 @@ public class Solve extends AbstractTimefoldTask implements RunnableTask<Solve.Ou
         "SOLVING_SCHEDULED", "SOLVING_ACTIVE", "NOT_SOLVING"
     );
 
-    // Runtime state for kill() — transient keeps them out of serialization; the explicit
-    // @ToString/@EqualsAndHashCode excludes keep them (notably killApiKey) out of toString,
-    // equals and hashCode. NOT initialized inline: @SuperBuilder replaces field
-    // initializers with a generated $default$ method that @NoArgsConstructor never calls,
-    // leaving them null. They are initialized at the top of run() instead.
+    // Not initialized inline: @SuperBuilder drops field initializers, so run() sets them.
     @Getter(AccessLevel.NONE)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
