@@ -219,23 +219,38 @@ public class Solve extends AbstractTimefoldTask implements RunnableTask<Solve.Ou
         "SOLVING_SCHEDULED", "SOLVING_ACTIVE", "NOT_SOLVING"
     );
 
-    // Runtime state for kill() — transient so Lombok/Jackson ignore them for serialization,
-    // equals, hashCode, and toString. NOT initialized inline: @SuperBuilder replaces field
+    // Runtime state for kill() — transient keeps them out of serialization; the explicit
+    // @ToString/@EqualsAndHashCode excludes keep them (notably killApiKey) out of toString,
+    // equals and hashCode. NOT initialized inline: @SuperBuilder replaces field
     // initializers with a generated $default$ method that @NoArgsConstructor never calls,
     // leaving them null. They are initialized at the top of run() instead.
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient AtomicReference<String> activeJobId;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient AtomicBoolean killRequested;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile Thread runThread;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile Logger killLogger;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile String killCollectionUrl;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile String killApiKey;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile RunContext killRunContext;
 
     @Schema(
@@ -506,8 +521,7 @@ public class Solve extends AbstractTimefoldTask implements RunnableTask<Solve.Ou
         if (jobId == null || collectionUrl == null || apiKey == null || runContext == null) {
             return; // job was never submitted; nothing to cancel on the platform
         }
-        // thread.interrupt() above may already have made run() close its client, so the cancel
-        // uses its own client (same proxy settings) instead of sharing run()'s lifecycle.
+        // Own client: interrupt() above may already have made run() close its client.
         try (var client = buildHttpClient(runContext)) {
             var request = baseRequest(collectionUrl + "/" + jobId, apiKey)
                 .method("DELETE")

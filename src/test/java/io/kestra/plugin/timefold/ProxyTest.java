@@ -135,7 +135,14 @@ class ProxyTest {
             }
         });
 
-        Thread.sleep(1000);
+        // Wait until the poll loop is running so kill() has a submitted job to cancel.
+        var deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (proxyServer.findAll(getRequestedFor(urlEqualTo(PATH + "/" + JOB_ID + "/metadata"))).isEmpty()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("poll loop never reached /metadata through the proxy");
+            }
+            Thread.sleep(50);
+        }
         task.kill();
 
         assertThat(result.get(), instanceOf(KilledException.class));
@@ -150,6 +157,8 @@ class ProxyTest {
         var task = solve(proxy("wrong-password")).build();
 
         assertThrows(Exception.class, () -> task.run(runContextFactory.of()));
+        // The proxy must have been contacted (and rejected the request), not bypassed.
+        proxyServer.verify(moreThanOrExactly(1), postRequestedFor(urlEqualTo(PATH)));
         proxyServer.verify(0, postRequestedFor(urlEqualTo(PATH)).withHeader("Proxy-Authorization", equalTo(AUTH)));
     }
 
