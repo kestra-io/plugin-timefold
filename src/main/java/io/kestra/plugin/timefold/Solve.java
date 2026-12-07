@@ -174,6 +174,39 @@ import java.util.concurrent.atomic.AtomicReference;
                     type: io.kestra.plugin.core.log.Log
                     message: "Solved {{ outputs.solve.jobId }} — status: {{ outputs.solve.solverStatus }}, score: {{ outputs.solve.score }}"
                 """
+        ),
+        @Example(
+            full = true,
+            title = "Reach the Timefold Platform through an authenticated HTTP proxy.",
+            code = """
+                id: timefold_route_proxy
+                namespace: company.team
+
+                tasks:
+                  - id: solve
+                    type: io.kestra.plugin.timefold.Solve
+                    apiKey: "{{ secret('TIMEFOLD_API_KEY') }}"
+                    model: FIELD_SERVICE_ROUTING
+                    solveDuration: PT30S
+                    wait: true
+                    proxy:
+                      type: HTTP
+                      address: proxy.example.com
+                      port: 3128
+                      username: "{{ secret('PROXY_USERNAME') }}"
+                      password: "{{ secret('PROXY_PASSWORD') }}"
+                    modelInput:
+                      vehicles:
+                        - id: Ann
+                          shifts:
+                            - id: Ann-2027-02-01
+                              startLocation: [33.68786, -84.18487]
+                              minStartTime: "2027-02-01T09:00:00Z"
+                      visits:
+                        - id: Visit A
+                          location: [33.77301, -84.43838]
+                          serviceDuration: PT1H30M
+                """
         )
     },
     metrics = {
@@ -186,22 +219,35 @@ public class Solve extends AbstractTimefoldTask implements RunnableTask<Solve.Ou
         "SOLVING_SCHEDULED", "SOLVING_ACTIVE", "NOT_SOLVING"
     );
 
-    // Runtime state for kill() — transient so Lombok/Jackson ignore them for serialization,
-    // equals, hashCode, and toString. NOT initialized inline: @SuperBuilder replaces field
-    // initializers with a generated $default$ method that @NoArgsConstructor never calls,
-    // leaving them null. They are initialized at the top of run() instead.
+    // Not initialized inline: @SuperBuilder drops field initializers, so run() sets them.
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient AtomicReference<String> activeJobId;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient AtomicBoolean killRequested;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile Thread runThread;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile Logger killLogger;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile String killCollectionUrl;
     @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private transient volatile String killApiKey;
+    @Getter(AccessLevel.NONE)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private transient volatile RunContext killRunContext;
 
     @Schema(
         title = "The optimization input dataset (`modelInput`)",
@@ -295,6 +341,7 @@ public class Solve extends AbstractTimefoldTask implements RunnableTask<Solve.Ou
         String collectionUrl = collectionUrl(conn.baseUrl(), conn.model());
         killCollectionUrl = collectionUrl;
         killApiKey = conn.apiKey();
+        killRunContext = runContext;
         JsonNode datasetBody = buildDataset(runContext, rSolveDuration, rRunName);
 
         try (HttpClient client = buildHttpClient(runContext)) {
@@ -466,21 +513,16 @@ public class Solve extends AbstractTimefoldTask implements RunnableTask<Solve.Ou
         String jobId = activeJobId != null ? activeJobId.get() : null;
         String collectionUrl = killCollectionUrl;
         String apiKey = killApiKey;
-        if (jobId == null || collectionUrl == null || apiKey == null) {
+        var runContext = killRunContext;
+        if (jobId == null || collectionUrl == null || apiKey == null || runContext == null) {
             return; // job was never submitted; nothing to cancel on the platform
         }
-        // Use JDK's HttpClient rather than the Kestra one: thread.interrupt() above may have
-        // already caused run() to exit its try-with-resources block and close the Kestra client,
-        // creating a race. A fresh JDK client is independent of that lifecycle.
-        try {
-            java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
-            java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
-                .uri(java.net.URI.create(collectionUrl + "/" + jobId))
-                .header("X-API-KEY", apiKey)
-                .header("Accept", "application/json")
-                .DELETE()
+        // Own client: interrupt() above may already have made run() close its client.
+        try (var client = buildHttpClient(runContext)) {
+            var request = baseRequest(collectionUrl + "/" + jobId, apiKey)
+                .method("DELETE")
                 .build();
-            client.send(request, java.net.http.HttpResponse.BodyHandlers.discarding());
+            client.request(request, String.class);
         } catch (Exception e) {
             Logger logger = killLogger;
             if (logger != null) {

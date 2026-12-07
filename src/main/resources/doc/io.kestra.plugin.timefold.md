@@ -4,6 +4,10 @@ This plugin integrates Kestra with the [Timefold Platform](https://docs.timefold
 
 Each model on the Timefold Platform requires its own API key. You can generate one from the [Timefold Platform](https://app.timefold.ai/). Store it as a Kestra secret (e.g. `TIMEFOLD_API_KEY`) and reference it with `{{ secret('TIMEFOLD_API_KEY') }}` in your workflow.
 
+### Proxy
+
+If the Timefold Platform is only reachable through an HTTP proxy, set the optional `proxy` connection property. Only HTTP proxies are supported: `type: HTTP` is required (SOCKS and the default `DIRECT` are rejected), together with `address` and `port`. For an authenticated proxy, also set `username` and `password`, and store both as Kestra secrets (e.g. `{{ secret('PROXY_PASSWORD') }}`).
+
 ## Supported models
 
 | Model | Kestra value | User guide |
